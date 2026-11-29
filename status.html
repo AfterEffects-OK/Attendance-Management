@@ -1,699 +1,1538 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="dark">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>QR勤怠状況確認</title>
-  <script id="qr-lib-primary" src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="tryNextQrCdn()"></script>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #0b1120;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --danger: #f87171;
-      --border: #334155;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background-color: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
-      min-height: 100vh;
-      padding: 12px;
-    }
-    .container {
-      max-width: 680px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .title-group h1 {
-      font-size: 1.15rem;
-      font-weight: 700;
-    }
-    .title-group p {
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-    .header-actions {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .btn-sm {
-      background: var(--surface);
-      color: var(--text);
-      border: 1px solid #475569;
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      text-decoration: none;
-      cursor: pointer;
-    }
-    .btn-sm.active-cam {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-    @media (max-width: 640px) {
-      .btn-qr-cards {
-        display: none;
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audio Combiner Studio — ブラウザ＆ローカル完結型 音声結合ツール</title>
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/AfterEffects-OK/audio_combiner_studio/main/icon.png" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            studio: {
+              bg: '#09090b',
+              panel: '#111115',
+              card: '#18181d',
+              cardHover: '#202027',
+              border: '#27272f',
+              accent: '#6366f1',
+              accentHover: '#4f46e5',
+            }
+          },
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Fira Code"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          }
+        }
       }
+    };
+  </script>
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #111115; }
+    ::-webkit-scrollbar-thumb { background: #2b2b36; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3e3e4d; }
+
+    .drag-over {
+      border-color: #6366f1 !important;
+      background-color: rgba(99, 102, 241, 0.08) !important;
     }
-    #reader-wrapper {
-      width: 100%;
-      max-width: 440px;
-      margin: 0 auto;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #000;
-      border: 2px solid var(--border);
+
+    .track-dragging {
+      opacity: 0.45;
+      transform: scale(0.99);
     }
-    #reader {
-      width: 100%;
+
+    .track-drag-target {
+      border-top: 2px solid #818cf8 !important;
     }
-    .scan-guide {
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.85rem;
-      margin-top: 6px;
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
     }
-    .lookup-box {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      background: var(--surface);
-      padding: 10px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-    }
-    .lookup-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .lookup-row label {
-      font-size: 0.82rem;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-    .lookup-row input[type="date"] {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid #475569;
-      border-radius: 6px;
-      padding: 7px 10px;
-      font-size: 0.9rem;
-    }
-    .lookup-row input[type="text"] {
-      flex: 1;
-      min-width: 140px;
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid #475569;
-      border-radius: 6px;
-      padding: 8px 10px;
-      font-size: 0.9rem;
-    }
-    .btn-primary {
-      background: var(--accent);
-      color: #0f172a;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-size: 0.9rem;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .status-banner {
-      padding: 10px 14px;
-      border-radius: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      font-size: 0.88rem;
-      line-height: 1.5;
-      word-break: break-word;
-    }
-    .status-banner.error {
-      background: rgba(127, 29, 29, 0.45);
-      border-color: var(--danger);
-      color: #fecaca;
-    }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      display: none;
-      scroll-margin-top: 12px;
-    }
-    .panel.show {
-      display: block;
-    }
-    .emp-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
-    .emp-name {
-      font-size: 1.4rem;
-      font-weight: 800;
-    }
-    .emp-meta {
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-    .work-badge {
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 700;
-      background: rgba(56, 189, 248, 0.18);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-    }
-    .work-badge.working {
-      background: rgba(34, 197, 94, 0.18);
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.45);
-    }
-    .work-badge.done {
-      background: rgba(148, 163, 184, 0.18);
-      color: #cbd5e1;
-      border-color: rgba(148, 163, 184, 0.4);
-    }
-    .work-badge.alert {
-      background: rgba(245, 158, 11, 0.18);
-      color: #fcd34d;
-      border-color: rgba(245, 158, 11, 0.45);
-    }
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-    .metric-card {
-      background: var(--surface-2);
-      border: 1px solid #1e293b;
-      border-radius: 8px;
-      padding: 10px 12px;
-    }
-    .metric-label {
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .metric-val {
-      font-size: 1.15rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-    .logs-title {
-      font-size: 0.9rem;
-      font-weight: 700;
-      margin-bottom: 8px;
-      color: var(--muted);
-    }
-    .log-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .log-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: var(--surface-2);
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      gap: 8px;
-    }
-    .log-type {
-      font-weight: 700;
-      color: var(--accent);
-    }
-    .log-time {
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
+    .animate-pulse-soft {
+      animation: pulseSoft 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
   </style>
 </head>
-<body>
-  <div class="container">
-    <header>
-      <div class="title-group">
-        <h1>QR勤怠状況確認</h1>
-        <p id="today-label">----/--/--</p>
-      </div>
-      <div class="header-actions">
-        <button id="toggle-cam-btn" class="btn-sm active-cam" onclick="toggleCamera()">カメラ停止</button>
-        <button id="switch-cam-btn" class="btn-sm" onclick="switchCamera()">カメラ切替</button>
-        <a href="./index.html" class="btn-sm">打刻画面</a>
-        <a href="./card.html" class="btn-sm btn-qr-cards">社員証QR印刷</a>
-      </div>
-    </header>
 
-    <div>
-      <div id="reader-wrapper">
-        <div id="reader"></div>
+<body class="bg-studio-bg text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- トップヘッダー -->
+  <header class="border-b border-studio-border bg-studio-panel/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <img
+          src="https://raw.githubusercontent.com/AfterEffects-OK/audio_combiner_studio/main/icon.png"
+          alt="Audio Combiner Studio アイコン"
+          class="w-10 h-10 rounded-xl object-cover shadow-lg shadow-indigo-500/20 border border-white/10 shrink-0"
+        />
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">Audio Combiner Studio</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+              CLIENT-SIDE FFMPEG
+            </span>
+          </div>
+          <p class="text-xs text-zinc-400 truncate">全コーデック対応・ブラウザ＆ローカル完結型 音声結合・変換ワークステーション</p>
+        </div>
       </div>
-      <p id="scan-guide" class="scan-guide">社員証のQRコードをかざすと指定日の勤怠状況を表示します</p>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div id="ffmpeg-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-900 border border-studio-border text-xs font-mono text-zinc-300">
+          <span id="ffmpeg-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="ffmpeg-status-text">FFmpeg 待機中</span>
+        </div>
+        <button id="btn-toggle-guide" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700/80 border border-studio-border text-xs font-medium text-zinc-200 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-circle-info text-indigo-400"></i>
+          <span class="hidden md:inline">ローカル実行ガイド</span>
+        </button>
+      </div>
     </div>
+  </header>
 
-    <div class="lookup-box">
-      <div class="lookup-row">
-        <label for="target-date">対象日:</label>
-        <input id="target-date" type="date" onchange="onTargetDateChange()">
-        <button class="btn-sm" onclick="setTodayDate()">今日に戻す</button>
+  <!-- ローカル実行ガイド（折りたたみバナー） -->
+  <div id="local-guide-panel" class="hidden border-b border-indigo-500/30 bg-indigo-950/25">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 text-xs text-zinc-300 space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-indigo-300 flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-halved"></i>
+          ローカル環境・オフライン環境での動作について
+        </span>
+        <button id="btn-close-guide" type="button" class="text-zinc-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
       </div>
-      <div class="lookup-row">
-        <input id="manual-emp-id" type="text" placeholder="従業員IDを手入力して確認" onkeydown="if(event.key==='Enter') lookupByInput()">
-        <button class="btn-primary" onclick="lookupByInput()">照会</button>
-      </div>
+      <p class="leading-relaxed text-zinc-300">
+        本ツールは <code class="px-1 py-0.5 rounded bg-zinc-900 text-indigo-300 font-mono">@ffmpeg/ffmpeg</code>（WebAssembly）を使用し、音声ファイルを外部サーバーへ送信せずお使いの端末内だけで結合・エンコードします。
+        <code class="file://</code> で直接開いた場合やオフライン環境で CDN にアクセスできない場合は、ローカルHTTPサーバー（例: <code class="px-1 py-0.5 rounded bg-zinc-900 text-emerald-300 font-mono">npx serve</code> や <code class="px-1 py-0.5 rounded bg-zinc-900 text-emerald-300 font-mono">python -m http.server</code>）経由で開くか、ESM版のコアファイル（<code class="font-mono">ffmpeg-core.js</code> / <code class="font-mono">ffmpeg-core.wasm</code>）を同一フォルダの <code class="font-mono">./core/</code> に配置してください。
+      </p>
     </div>
-
-    <div id="status-banner" class="status-banner">対象日と従業員IDを指定するか、QRコードを読み取ってください。</div>
-
-    <section id="result-panel" class="panel">
-      <div class="emp-header">
-        <div>
-          <div id="res-name" class="emp-name">-</div>
-          <div id="res-meta" class="emp-meta">ID: - / 部署: -</div>
-        </div>
-        <div id="res-work-badge" class="work-badge">-</div>
-      </div>
-
-      <div class="metrics-grid">
-        <div class="metric-card">
-          <div class="metric-label">出勤時刻</div>
-          <div id="res-clock-in" class="metric-val">--:--:--</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">退勤時刻</div>
-          <div id="res-clock-out" class="metric-val">--:--:--</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">休憩時間</div>
-          <div id="res-break-min" class="metric-val">- 分</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">承認ステータス</div>
-          <div id="res-approval" class="metric-val">-</div>
-        </div>
-      </div>
-
-      <div class="logs-title" id="res-logs-title">対象日の打刻履歴</div>
-      <ul id="res-logs" class="log-list"></ul>
-    </section>
   </div>
 
-  <script>
-    const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxXYd9al_H105tYO7RMG78hMoN27SQbEOaGy6vdst5IAUS0dhsHlx-3YdVPlMUIwGFy/exec';
+  <!-- メインワークスペース -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-    const QR_CDN_LIST = [
-      'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',
-      'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js'
-    ];
-    let qrCdnIndex = 0;
+    <!-- 左カラム：ファイル投入＆結合キュー（7/12） -->
+    <section class="lg:col-span-7 flex flex-col gap-5">
 
-    let html5QrCode = null;
-    let facingMode = 'environment';
-    let currentCameraId = null;
-    let isCameraActive = false;
-    let isSwitchingCamera = false;
-    let isQuerying = false;
-    let lastScannedId = '';
-    let lastScannedAt = 0;
-    let currentCheckedEmpId = '';
+      <!-- ドロップゾーン -->
+      <div id="drop-zone" tabindex="0" role="button" aria-label="音声・動画ファイルをドラッグ＆ドロップまたは選択"
+        class="group relative border-2 border-dashed border-studio-border hover:border-indigo-400/70 bg-studio-panel/70 hover:bg-studio-panel rounded-2xl p-6 sm:p-8 text-center cursor-pointer transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <input id="file-input" type="file" multiple accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.aiff,.aif,.wma,.ac3,.amr,.mka,.mp4,.m4v,.mov,.webm,.mkv,.avi,.flv,.3gp" class="hidden" />
+        <div class="flex flex-col items-center gap-3">
+          <div class="w-14 h-14 rounded-2xl bg-indigo-500/10 group-hover:bg-indigo-500/20 border border-indigo-500/25 flex items-center justify-center text-indigo-400 transition">
+            <i class="fa-solid fa-file-audio text-2xl"></i>
+          </div>
+          <div>
+            <p class="text-sm sm:text-base font-semibold text-white">
+              音声・動画ファイルをここにドラッグ＆ドロップ、または
+              <span class="text-indigo-400 underline underline-offset-4 group-hover:text-indigo-300">ファイルを選択</span>
+            </p>
+            <p class="text-xs text-zinc-400 mt-1">
+              MP3, WAV, M4A/AAC, FLAC, OGG, Opus, AIFF, WMA ほか、動画ファイル（MP4, MOV, WebM等）からの音声自動抽出にも対応
+            </p>
+          </div>
+        </div>
+      </div>
 
-    function playBeep() {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        gain.gain.setValueAtTime(0.25, ctx.currentTime);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.12);
-        osc.onended = () => {
-          ctx.close().catch(() => {});
-        };
-      } catch (e) {}
+      <!-- キュー操作ツールバー＆トラックリスト -->
+      <div class="bg-studio-panel border border-studio-border rounded-2xl overflow-hidden shadow-xl shadow-black/25">
+        <div class="px-4 sm:px-5 py-3.5 border-b border-studio-border bg-zinc-900/60 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-list-ol text-indigo-400"></i>
+              結合キュー
+            </h2>
+            <span id="track-summary-badge" class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-zinc-800 text-zinc-300 border border-zinc-700/70">
+              0 トラック • 合計 00:00.0
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <button id="btn-preview-queue" type="button" disabled
+              class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none border border-zinc-700 text-xs font-medium text-zinc-200 transition flex items-center gap-1.5"
+              title="設定した無音間隔も含めて順番に試聴">
+              <i id="icon-preview-queue" class="fa-solid fa-play text-emerald-400"></i>
+              <span id="label-preview-queue">結合前プレビュー</span>
+            </button>
+            <button id="btn-add-more" type="button"
+              class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-zinc-200 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-plus text-indigo-400"></i>
+              <span>追加</span>
+            </button>
+            <button id="btn-reverse-order" type="button" disabled
+              class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none border border-zinc-700 text-xs font-medium text-zinc-200 transition flex items-center gap-1"
+              title="並び順を反転">
+              <i class="fa-solid fa-arrow-down-up-across-line text-zinc-300"></i>
+            </button>
+            <button id="btn-clear-all" type="button" disabled
+              class="px-2.5 py-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-900/60 disabled:opacity-40 disabled:pointer-events-none border border-rose-800/50 text-xs font-medium text-rose-300 transition flex items-center gap-1">
+              <i class="fa-solid fa-trash-can"></i>
+              <span class="hidden sm:inline">全削除</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 空状態 -->
+        <div id="empty-state" class="py-14 px-6 text-center">
+          <div class="w-12 h-12 rounded-full bg-zinc-900 border border-studio-border flex items-center justify-center mx-auto mb-3 text-zinc-500">
+            <i class="fa-solid fa-music text-lg"></i>
+          </div>
+          <p class="text-sm font-medium text-zinc-300">まだトラックが追加されていません</p>
+          <p class="text-xs text-zinc-500 mt-1">上のエリアから音声・動画ファイルを追加すると、ドラッグや上下ボタンで結合順を自由に並べ替えられます。</p>
+        </div>
+
+        <!-- トラック一覧 -->
+        <ul id="track-list-container" class="divide-y divide-studio-border/80 max-h-[540px] overflow-y-auto hidden"></ul>
+      </div>
+
+      <!-- 試聴プレイヤーバー -->
+      <div id="mini-player-bar" class="bg-studio-panel border border-studio-border rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 shadow-lg">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <button id="btn-player-toggle" type="button" disabled
+            class="w-10 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-800 disabled:text-zinc-600 text-white flex items-center justify-center shrink-0 transition">
+            <i id="icon-player-toggle" class="fa-solid fa-play text-sm"></i>
+          </button>
+          <button id="btn-player-stop" type="button" disabled
+            class="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none text-zinc-300 flex items-center justify-center shrink-0 transition"
+            title="停止">
+            <i class="fa-solid fa-stop text-xs"></i>
+          </button>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <span id="player-mode-tag" class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
+                STANDBY
+              </span>
+              <span id="player-time-display" class="text-xs font-mono text-zinc-400 shrink-0">00:00.0 / 00:00.0</span>
+            </div>
+            <p id="player-track-title" class="text-xs sm:text-sm font-medium text-zinc-200 truncate mt-1">
+              トラックまたは完成音声の再生待機中
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:w-36 shrink-0">
+          <i class="fa-solid fa-volume-high text-xs text-zinc-400"></i>
+          <input id="player-volume" type="range" min="0" max="1" step="0.01" value="0.9"
+            aria-label="試聴音量" class="w-full accent-indigo-500 cursor-pointer" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 右カラム：出力コーデック・エンコード設定＆実行（5/12） -->
+    <section class="lg:col-span-5 flex flex-col gap-5">
+
+      <div class="bg-studio-panel border border-studio-border rounded-2xl p-5 shadow-xl shadow-black/25 space-y-5">
+        <div class="flex items-center justify-between border-b border-studio-border pb-3.5">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-indigo-400"></i>
+            出力コーデック・音声設定
+          </h2>
+          <button id="btn-reset-settings" type="button" class="text-xs text-zinc-400 hover:text-indigo-300 transition flex items-center gap-1">
+            <i class="fa-solid fa-rotate-left"></i>
+            <span>初期値に戻す</span>
+          </button>
+        </div>
+
+        <!-- 出力フォーマット / コーデック -->
+        <div class="space-y-1.5">
+          <label for="setting-codec" class="block text-xs font-semibold text-zinc-300">
+            出力フォーマット / コーデック
+          </label>
+          <select id="setting-codec" class="w-full rounded-xl bg-studio-card border border-studio-border focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 px-3.5 py-2.5 text-sm text-white outline-none transition">
+            <option value="mp3" selected>MP3 (.mp3) — 汎用・標準圧縮 [libmp3lame]</option>
+            <option value="aac">AAC (.m4a) — スマホ・Apple・動画向け [aac]</option>
+            <option value="wav16">WAV 16-bit (.wav) — 非圧縮・CD音質 [pcm_s16le]</option>
+            <option value="wav24">WAV 24-bit (.wav) — 非圧縮・ハイレゾ編集用 [pcm_s24le]</option>
+            <option value="flac">FLAC (.flac) — 可逆圧縮・無劣化コンパクト [flac]</option>
+            <option value="opus">Opus (.opus) — 低容量・超高音質ストリーミング [libopus]</option>
+            <option value="ogg">Ogg Vorbis (.ogg) — Web・ゲーム素材向け [libvorbis]</option>
+          </select>
+          <p id="codec-hint" class="text-[11px] text-zinc-400 leading-relaxed">
+            あらゆる再生環境で互換性の高い標準MP3形式で出力します。
+          </p>
+        </div>
+
+        <!-- ビットレート -->
+        <div id="bitrate-field" class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="setting-bitrate" class="text-xs font-semibold text-zinc-300">ビットレート</label>
+            <span id="bitrate-badge" class="text-[11px] font-mono text-indigo-300">192 kbps</span>
+          </div>
+          <select id="setting-bitrate" class="w-full rounded-xl bg-studio-card border border-studio-border focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 px-3.5 py-2.5 text-sm text-white outline-none transition">
+            <option value="64k">64 kbps (軽量・ボイス/ラジオ向け)</option>
+            <option value="96k">96 kbps (音声向け)</option>
+            <option value="128k">128 kbps (標準)</option>
+            <option value="192k" selected>192 kbps (高音質・推奨)</option>
+            <option value="256k">256 kbps (超高音質)</option>
+            <option value="320k">320 kbps (最高音質)</option>
+          </select>
+        </div>
+
+        <!-- サンプリング周波数 & チャンネル -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="space-y-1.5">
+            <label for="setting-samplerate" class="block text-xs font-semibold text-zinc-300">サンプリング周波数</label>
+            <select id="setting-samplerate" class="w-full rounded-xl bg-studio-card border border-studio-border focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 px-3 py-2.5 text-xs sm:text-sm text-white outline-none transition">
+              <option value="44100" selected>44,100 Hz (CD標準)</option>
+              <option value="48000">48,000 Hz (映像・配信標準)</option>
+              <option value="32000">32,000 Hz (中音質)</option>
+              <option value="22050">22,050 Hz (軽量ボイス)</option>
+              <option value="16000">16,000 Hz (通話・認識用)</option>
+            </select>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="setting-channels" class="block text-xs font-semibold text-zinc-300">チャンネル構成</label>
+            <select id="setting-channels" class="w-full rounded-xl bg-studio-card border border-studio-border focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 px-3 py-2.5 text-xs sm:text-sm text-white outline-none transition">
+              <option value="2" selected>ステレオ (2ch)</option>
+              <option value="1">モノラル (1ch)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- トラック間の無音ギャップ -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="setting-gap" class="text-xs font-semibold text-zinc-300">トラック間の無音</label>
+            <span id="gap-value-label" class="text-xs font-mono text-indigo-300">0.0 秒</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <input id="setting-gap" type="range" min="0" max="10" step="0.1" value="0"
+              class="flex-1 accent-indigo-500 cursor-pointer" />
+            <input id="setting-gap-number" type="number" min="0" max="60" step="0.1" value="0"
+              aria-label="無音秒数数値入力"
+              class="w-20 rounded-lg bg-studio-card border border-studio-border px-2.5 py-1.5 text-xs font-mono text-right text-white focus:border-indigo-500 outline-none" />
+            <span class="text-xs text-zinc-400 font-mono">sec</span>
+          </div>
+          <p class="text-[11px] text-zinc-500">各トラックの間に挿入する無音の長さを指定します（最終トラックの後には入りません）。</p>
+        </div>
+
+        <!-- 出力ファイル名 -->
+        <div class="space-y-1.5">
+          <label for="setting-filename" class="block text-xs font-semibold text-zinc-300">出力ファイル名</label>
+          <div class="flex items-center rounded-xl bg-studio-card border border-studio-border focus-within:border-indigo-500 overflow-hidden">
+            <input id="setting-filename" type="text" value="combined_audio" placeholder="combined_audio"
+              class="flex-1 bg-transparent px-3.5 py-2.5 text-sm text-white outline-none" />
+            <span id="filename-ext-badge" class="px-3 py-2.5 bg-zinc-900/90 border-l border-studio-border text-xs font-mono text-indigo-300">
+              .mp3
+            </span>
+          </div>
+        </div>
+
+        <!-- 結合実行ボタン -->
+        <button id="btn-merge" type="button" disabled
+          class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-violet-500 disabled:from-zinc-800 disabled:to-zinc-800 disabled:text-zinc-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 disabled:shadow-none transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:cursor-not-allowed">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+          <span id="btn-merge-label">ファイルを1つに結合する</span>
+        </button>
+      </div>
+
+      <!-- 進捗カード -->
+      <div id="progress-panel" class="hidden bg-studio-panel border border-studio-border rounded-2xl p-4 space-y-2.5 shadow-lg">
+        <div class="flex items-center justify-between text-xs">
+          <span id="progress-status-text" class="font-semibold text-indigo-300 flex items-center gap-2">
+            <i class="fa-solid fa-circle-notch fa-spin"></i>
+            <span>処理中...</span>
+          </span>
+          <span id="progress-percent-text" class="font-mono text-zinc-300">0%</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-zinc-900 overflow-hidden border border-studio-border">
+          <div id="progress-bar-fill" class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 完成・ダウンロードカード -->
+      <div id="result-panel" class="hidden bg-emerald-950/25 border border-emerald-500/40 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+              <i class="fa-solid fa-check"></i>
+            </div>
+            <div>
+              <h3 class="text-xs sm:text-sm font-bold text-emerald-300">音声の結合・エンコードが完了しました</h3>
+              <p id="result-meta" class="text-[11px] font-mono text-zinc-300 mt-0.5">combined_audio.mp3 • 0.00 MB</p>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button id="btn-play-result" type="button" class="py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-zinc-100 transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <i class="fa-solid fa-play text-emerald-400"></i>
+            <span>完成音声を試聴</span>
+          </button>
+          <a id="btn-download-result" href="#" download="combined_audio.mp3" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-download"></i>
+            <span>保存する</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- FFmpeg 実行ログ（エンコード完了カードの下に配置） -->
+      <div id="log-panel" class="hidden bg-studio-panel border border-studio-border rounded-2xl px-4 py-3 shadow-lg">
+        <details class="text-[11px] text-zinc-400" open>
+          <summary class="cursor-pointer hover:text-zinc-200 select-none flex items-center gap-1.5 font-medium">
+            <i class="fa-solid fa-terminal text-indigo-400"></i>
+            <span>FFmpeg 実行ログを表示</span>
+          </summary>
+          <pre id="ffmpeg-log-box" class="mt-2.5 p-2.5 rounded-xl bg-zinc-950 border border-studio-border font-mono text-[10px] text-zinc-400 max-h-44 overflow-y-auto whitespace-pre-wrap break-all"></pre>
+        </details>
+      </div>
+
+    </section>
+  </main>
+
+  <footer class="border-t border-studio-border/70 py-4 text-center text-[11px] text-zinc-500">
+    Audio Combiner Studio — ブラウザ内 WebAssembly 音声処理（サーバー送信なし）
+  </footer>
+
+  <!-- メインアプリケーションロジック（ESM） -->
+  <script type="module">
+    const FFMPEG_PKG_VERSION = '0.12.10';
+    const FFMPEG_CORE_VERSION = '0.12.6';
+    const FFMPEG_ESM_BASE = `https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@${FFMPEG_PKG_VERSION}/dist/esm/`;
+    const FFMPEG_CORE_ESM_BASE = `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${FFMPEG_CORE_VERSION}/dist/esm/`;
+
+    const CODEC_CONFIGS = {
+      mp3: {
+        label: 'MP3 (.mp3)',
+        ext: 'mp3',
+        mime: 'audio/mpeg',
+        ffmpegCodec: 'libmp3lame',
+        lossless: false,
+        hint: 'あらゆる再生環境で互換性の高い標準MP3形式で出力します。',
+        extraArgs: (bitrate) => ['-b:a', bitrate],
+      },
+      aac: {
+        label: 'AAC (.m4a)',
+        ext: 'm4a',
+        mime: 'audio/mp4',
+        ffmpegCodec: 'aac',
+        lossless: false,
+        hint: 'iPhone/iPad/Macや動画編集ソフトと相性の良いAAC（M4Aコンテナ）で出力します。',
+        extraArgs: (bitrate) => ['-b:a', bitrate, '-movflags', '+faststart'],
+      },
+      wav16: {
+        label: 'WAV 16-bit (.wav)',
+        ext: 'wav',
+        mime: 'audio/wav',
+        ffmpegCodec: 'pcm_s16le',
+        lossless: true,
+        hint: '非圧縮リニアPCM（16-bit）で出力します。音質劣化のないCD準拠フォーマットです。',
+        extraArgs: () => [],
+      },
+      wav24: {
+        label: 'WAV 24-bit (.wav)',
+        ext: 'wav',
+        mime: 'audio/wav',
+        ffmpegCodec: 'pcm_s24le',
+        lossless: true,
+        hint: '非圧縮リニアPCM（24-bit）で出力します。DAWや音声編集・マスタリングに最適です。',
+        extraArgs: () => [],
+      },
+      flac: {
+        label: 'FLAC (.flac)',
+        ext: 'flac',
+        mime: 'audio/flac',
+        ffmpegCodec: 'flac',
+        lossless: true,
+        hint: '可逆圧縮（ロスレス）でファイルサイズを抑えつつ元の音質を完全に保持します。',
+        extraArgs: () => ['-compression_level', '5'],
+      },
+      opus: {
+        label: 'Opus (.opus)',
+        ext: 'opus',
+        mime: 'audio/ogg; codecs=opus',
+        ffmpegCodec: 'libopus',
+        lossless: false,
+        hint: '低ビットレートでも極めてクリアな現代の高性能音声コーデックです。',
+        extraArgs: (bitrate) => ['-b:a', bitrate, '-vbr', 'on'],
+      },
+      ogg: {
+        label: 'Ogg Vorbis (.ogg)',
+        ext: 'ogg',
+        mime: 'audio/ogg; codecs=vorbis',
+        ffmpegCodec: 'libvorbis',
+        lossless: false,
+        hint: 'Webブラウザやゲームエンジン・オープンソース環境向けの音声フォーマットです。',
+        extraArgs: (bitrate) => ['-b:a', bitrate],
+      },
+    };
+
+    const SUPPORTED_EXTENSIONS = new Set([
+      'mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'aiff', 'aif',
+      'wma', 'ac3', 'amr', 'mka', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'flv', '3gp'
+    ]);
+
+    const STORAGE_KEY = 'audio_combiner_studio_settings_v1';
+
+    const state = {
+      tracks: [],
+      selectedTrackId: null,
+      playingTrackId: null,
+      isPlayingResult: false,
+      isPreviewQueue: false,
+      previewQueueIndex: 0,
+      isInGapPause: false,
+      gapRemainingSec: 0,
+      gapTimerId: null,
+      gapIntervalId: null,
+      resultUrl: null,
+      resultFilename: null,
+      ffmpeg: null,
+      ffmpegLoaded: false,
+      isProcessing: false,
+      draggedIndex: null,
+    };
+
+    const el = {
+      dropZone: document.getElementById('drop-zone'),
+      fileInput: document.getElementById('file-input'),
+      trackList: document.getElementById('track-list-container'),
+      emptyState: document.getElementById('empty-state'),
+      trackSummaryBadge: document.getElementById('track-summary-badge'),
+      btnPreviewQueue: document.getElementById('btn-preview-queue'),
+      iconPreviewQueue: document.getElementById('icon-preview-queue'),
+      labelPreviewQueue: document.getElementById('label-preview-queue'),
+      btnAddMore: document.getElementById('btn-add-more'),
+      btnReverseOrder: document.getElementById('btn-reverse-order'),
+      btnClearAll: document.getElementById('btn-clear-all'),
+      settingCodec: document.getElementById('setting-codec'),
+      codecHint: document.getElementById('codec-hint'),
+      bitrateField: document.getElementById('bitrate-field'),
+      bitrateBadge: document.getElementById('bitrate-badge'),
+      settingBitrate: document.getElementById('setting-bitrate'),
+      settingSamplerate: document.getElementById('setting-samplerate'),
+      settingChannels: document.getElementById('setting-channels'),
+      settingGap: document.getElementById('setting-gap'),
+      settingGapNumber: document.getElementById('setting-gap-number'),
+      gapValueLabel: document.getElementById('gap-value-label'),
+      settingFilename: document.getElementById('setting-filename'),
+      filenameExtBadge: document.getElementById('filename-ext-badge'),
+      btnResetSettings: document.getElementById('btn-reset-settings'),
+      btnMerge: document.getElementById('btn-merge'),
+      btnMergeLabel: document.getElementById('btn-merge-label'),
+      progressPanel: document.getElementById('progress-panel'),
+      progressStatusText: document.getElementById('progress-status-text'),
+      progressPercentText: document.getElementById('progress-percent-text'),
+      progressBarFill: document.getElementById('progress-bar-fill'),
+      logPanel: document.getElementById('log-panel'),
+      ffmpegLogBox: document.getElementById('ffmpeg-log-box'),
+      resultPanel: document.getElementById('result-panel'),
+      resultMeta: document.getElementById('result-meta'),
+      btnPlayResult: document.getElementById('btn-play-result'),
+      btnDownloadResult: document.getElementById('btn-download-result'),
+      ffmpegStatusDot: document.getElementById('ffmpeg-status-dot'),
+      ffmpegStatusText: document.getElementById('ffmpeg-status-text'),
+      btnToggleGuide: document.getElementById('btn-toggle-guide'),
+      btnCloseGuide: document.getElementById('btn-close-guide'),
+      localGuidePanel: document.getElementById('local-guide-panel'),
+      btnPlayerToggle: document.getElementById('btn-player-toggle'),
+      iconPlayerToggle: document.getElementById('icon-player-toggle'),
+      btnPlayerStop: document.getElementById('btn-player-stop'),
+      playerModeTag: document.getElementById('player-mode-tag'),
+      playerTimeDisplay: document.getElementById('player-time-display'),
+      playerTrackTitle: document.getElementById('player-track-title'),
+      playerVolume: document.getElementById('player-volume'),
+    };
+
+    const audioPlayer = new Audio();
+    audioPlayer.preload = 'metadata';
+    audioPlayer.volume = parseFloat(el.playerVolume.value);
+
+    function formatTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) sec = 0;
+      const mins = Math.floor(sec / 60);
+      const rem = sec % 60;
+      const wholeSec = Math.floor(rem);
+      const tenths = Math.floor((rem - wholeSec) * 10);
+      return `${String(mins).padStart(2, '0')}:${String(wholeSec).padStart(2, '0')}.${tenths}`;
     }
 
-    function getLocalIsoDate(d = new Date()) {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
+    function formatBytes(bytes) {
+      if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      const val = bytes / Math.pow(1024, idx);
+      return `${val.toFixed(idx === 0 ? 0 : 2)} ${units[idx]}`;
     }
 
-    function updateTodayLabel() {
-      const now = new Date();
-      document.getElementById('today-label').textContent =
-        '本日: ' + now.toLocaleDateString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' });
-      const dateInput = document.getElementById('target-date');
-      if (dateInput && !dateInput.value) {
-        dateInput.value = getLocalIsoDate(now);
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getExt(filename) {
+      const idx = filename.lastIndexOf('.');
+      return idx >= 0 ? filename.slice(idx + 1).toLowerCase() : '';
+    }
+
+    function stripExt(filename) {
+      const idx = filename.lastIndexOf('.');
+      return idx >= 0 ? filename.slice(0, idx) : filename;
+    }
+
+    function sanitizeOutputFilename(rawName, ext) {
+      let base = (rawName || 'combined_audio').trim();
+      if (base.toLowerCase().endsWith(`.${ext.toLowerCase()}`)) {
+        base = base.slice(0, -(ext.length + 1));
       }
-    }
-    updateTodayLabel();
-
-    function setTodayDate() {
-      document.getElementById('target-date').value = getLocalIsoDate(new Date());
-      onTargetDateChange();
+      base = base.replace(/[\\/:*?"<>|]/g, '_').trim();
+      if (!base) base = 'combined_audio';
+      return `${base}.${ext}`;
     }
 
-    function onTargetDateChange() {
-      const idVal = document.getElementById('manual-emp-id').value.trim() || currentCheckedEmpId;
-      if (idVal) {
-        fetchAttendanceStatus(idVal, document.getElementById('target-date').value);
-      }
-    }
-
-    function tryNextQrCdn() {
-      if (typeof Html5Qrcode !== 'undefined') return;
-      if (qrCdnIndex >= QR_CDN_LIST.length) return;
-      const nextUrl = QR_CDN_LIST[qrCdnIndex++];
-      const s = document.createElement('script');
-      s.src = nextUrl;
-      s.onerror = () => tryNextQrCdn();
-      document.head.appendChild(s);
-    }
-
-    async function waitForHtml5Qrcode(timeoutMs = 5000) {
-      if (typeof Html5Qrcode !== 'undefined') return true;
-      if (qrCdnIndex === 0) tryNextQrCdn();
-      const start = Date.now();
-      while (typeof Html5Qrcode === 'undefined') {
-        if (Date.now() - start >= timeoutMs) return false;
-        await new Promise(r => setTimeout(r, 100));
-      }
-      return true;
-    }
-
-    function setBanner(msg, isError = false) {
-      const el = document.getElementById('status-banner');
-      el.textContent = msg;
-      el.className = isError ? 'status-banner error' : 'status-banner';
-    }
-
-    function updateCameraButtonUI() {
-      const btn = document.getElementById('toggle-cam-btn');
-      const guide = document.getElementById('scan-guide');
-      if (isCameraActive) {
-        btn.textContent = 'カメラ停止';
-        btn.classList.add('active-cam');
-        guide.textContent = '社員証のQRコードをかざすと指定日の勤怠状況を表示します';
+    function setFFmpegBadge(status, text) {
+      el.ffmpegStatusText.textContent = text;
+      el.ffmpegStatusDot.className = 'w-2 h-2 rounded-full';
+      if (status === 'ready') {
+        el.ffmpegStatusDot.classList.add('bg-emerald-400');
+      } else if (status === 'loading') {
+        el.ffmpegStatusDot.classList.add('bg-indigo-400', 'animate-pulse-soft');
+      } else if (status === 'error') {
+        el.ffmpegStatusDot.classList.add('bg-rose-500');
       } else {
-        btn.textContent = 'カメラ起動';
-        btn.classList.remove('active-cam');
-        guide.textContent = 'カメラが停止中です。「カメラ起動」を押すかID・日付を入力してください';
+        el.ffmpegStatusDot.classList.add('bg-amber-400');
       }
     }
 
-    function formatErr(err) {
-      if (!err) return '不明なエラー';
-      return (err.name ? `[${err.name}] ` : '') + (err.message || String(err));
+    function appendLog(line) {
+      if (!el.ffmpegLogBox) return;
+      el.ffmpegLogBox.textContent += `${line}\n`;
+      el.ffmpegLogBox.scrollTop = el.ffmpegLogBox.scrollHeight;
     }
 
-    function applyBadgeClass(el, workStatus) {
-      el.className = 'work-badge';
-      if (workStatus === '勤務中') {
-        el.classList.add('working');
-      } else if (workStatus === '退勤済') {
-        el.classList.add('done');
-      } else if (workStatus === '打刻漏れ') {
-        el.classList.add('alert');
+    function clearLog() {
+      if (el.ffmpegLogBox) {
+        el.ffmpegLogBox.textContent = '';
       }
     }
 
-    function scrollToResultPanel() {
-      const panel = document.getElementById('result-panel');
-      if (!panel || !panel.classList.contains('show')) return;
-      requestAnimationFrame(() => {
-        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    function getSettings() {
+      const codecKey = CODEC_CONFIGS[el.settingCodec.value] ? el.settingCodec.value : 'mp3';
+      const gapRaw = parseFloat(el.settingGapNumber.value);
+      const gapSec = Number.isFinite(gapRaw) && gapRaw >= 0 ? Math.min(60, Math.round(gapRaw * 10) / 10) : 0;
+      return {
+        codec: codecKey,
+        bitrate: el.settingBitrate.value,
+        sampleRate: parseInt(el.settingSamplerate.value, 10) || 44100,
+        channels: parseInt(el.settingChannels.value, 10) || 2,
+        gapSec,
+        filename: el.settingFilename.value.trim() || 'combined_audio',
+      };
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(getSettings()));
+      } catch (_) {}
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data.codec && CODEC_CONFIGS[data.codec]) el.settingCodec.value = data.codec;
+        if (data.bitrate) el.settingBitrate.value = data.bitrate;
+        if (data.sampleRate) el.settingSamplerate.value = String(data.sampleRate);
+        if (data.channels) el.settingChannels.value = String(data.channels);
+        if (typeof data.gapSec === 'number' && Number.isFinite(data.gapSec)) {
+          const clamped = Math.max(0, Math.min(60, Math.round(data.gapSec * 10) / 10));
+          el.settingGap.value = String(Math.min(10, clamped));
+          el.settingGapNumber.value = String(clamped);
+        }
+        if (typeof data.filename === 'string' && data.filename.trim()) {
+          el.settingFilename.value = data.filename.trim();
+        }
+      } catch (_) {}
+    }
+
+    function syncCodecUI() {
+      const settings = getSettings();
+      const cfg = CODEC_CONFIGS[settings.codec];
+      el.codecHint.textContent = cfg.hint;
+      el.filenameExtBadge.textContent = `.${cfg.ext}`;
+
+      if (cfg.lossless) {
+        el.bitrateField.classList.add('opacity-45', 'pointer-events-none');
+        el.settingBitrate.disabled = true;
+        el.bitrateBadge.textContent = 'ロスレス / 非圧縮';
+      } else {
+        el.bitrateField.classList.remove('opacity-45', 'pointer-events-none');
+        el.settingBitrate.disabled = false;
+        el.bitrateBadge.textContent = settings.bitrate.replace('k', ' kbps');
+      }
+
+      el.gapValueLabel.textContent = `${settings.gapSec.toFixed(1)} 秒`;
+      updateSummaryAndButtons();
+    }
+
+    function computeTotalDuration() {
+      const tracksDur = state.tracks.reduce((sum, t) => sum + (Number.isFinite(t.duration) ? t.duration : 0), 0);
+      const { gapSec } = getSettings();
+      const gapsDur = state.tracks.length > 1 ? (state.tracks.length - 1) * gapSec : 0;
+      return tracksDur + gapsDur;
+    }
+
+    function updateSummaryAndButtons() {
+      const count = state.tracks.length;
+      const totalDur = computeTotalDuration();
+      el.trackSummaryBadge.textContent = `${count} トラック • 合計 ${formatTime(totalDur)}`;
+
+      const hasTracks = count > 0 && !state.isProcessing;
+      el.btnPreviewQueue.disabled = !hasTracks;
+      el.btnReverseOrder.disabled = count < 2 || state.isProcessing;
+      el.btnClearAll.disabled = !hasTracks;
+      el.btnMerge.disabled = !hasTracks;
+
+      el.btnMergeLabel.textContent = count > 0
+        ? `${count} ファイルを1つに結合する`
+        : 'ファイルを1つに結合する';
+
+      if (state.isPreviewQueue) {
+        el.iconPreviewQueue.className = 'fa-solid fa-stop text-amber-400';
+        el.labelPreviewQueue.textContent = 'プレビュー停止';
+      } else {
+        el.iconPreviewQueue.className = 'fa-solid fa-play text-emerald-400';
+        el.labelPreviewQueue.textContent = '結合前プレビュー';
+      }
+    }
+
+    function clearGapTimers() {
+      if (state.gapTimerId) {
+        clearTimeout(state.gapTimerId);
+        state.gapTimerId = null;
+      }
+      if (state.gapIntervalId) {
+        clearInterval(state.gapIntervalId);
+        state.gapIntervalId = null;
+      }
+      state.isInGapPause = false;
+      state.gapRemainingSec = 0;
+    }
+
+    function stopPlayback(resetUI = true) {
+      clearGapTimers();
+      audioPlayer.pause();
+      audioPlayer.currentTime = 0;
+      state.playingTrackId = null;
+      state.isPlayingResult = false;
+      state.isPreviewQueue = false;
+      state.previewQueueIndex = 0;
+
+      if (resetUI) {
+        el.iconPlayerToggle.className = 'fa-solid fa-play text-sm';
+        el.btnPlayerToggle.disabled = state.tracks.length === 0 && !state.resultUrl;
+        el.btnPlayerStop.disabled = true;
+        el.playerModeTag.textContent = 'STANDBY';
+        el.playerModeTag.className = 'text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400';
+        el.playerTrackTitle.textContent = 'トラックまたは完成音声の再生待機中';
+        el.playerTimeDisplay.textContent = '00:00.0 / 00:00.0';
+        renderTrackList();
+      }
+    }
+
+    async function playSingleTrack(trackId, fromQueue = false) {
+      const idx = state.tracks.findIndex((t) => t.id === trackId);
+      if (idx < 0) return;
+      const track = state.tracks[idx];
+
+      clearGapTimers();
+      state.isPlayingResult = false;
+      state.playingTrackId = track.id;
+      state.selectedTrackId = track.id;
+      if (!fromQueue) {
+        state.isPreviewQueue = false;
+      }
+      state.previewQueueIndex = idx;
+
+      audioPlayer.src = track.objectUrl;
+      audioPlayer.currentTime = 0;
+
+      el.btnPlayerToggle.disabled = false;
+      el.btnPlayerStop.disabled = false;
+      el.iconPlayerToggle.className = 'fa-solid fa-pause text-sm';
+      el.playerModeTag.textContent = fromQueue ? `QUEUE ${idx + 1}/${state.tracks.length}` : `TRACK #${idx + 1}`;
+      el.playerModeTag.className = 'text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+      el.playerTrackTitle.textContent = track.name;
+      el.playerTimeDisplay.textContent = `00:00.0 / ${formatTime(track.duration)}`;
+
+      updateSummaryAndButtons();
+      renderTrackList();
+
+      try {
+        await audioPlayer.play();
+      } catch (err) {
+        console.error('Playback failed:', err);
+        stopPlayback(true);
+      }
+    }
+
+    function startQueuePreview() {
+      if (state.tracks.length === 0) return;
+      if (state.isPreviewQueue) {
+        stopPlayback(true);
+        return;
+      }
+      stopPlayback(false);
+      state.isPreviewQueue = true;
+      const startIdx = state.selectedTrackId
+        ? Math.max(0, state.tracks.findIndex((t) => t.id === state.selectedTrackId))
+        : 0;
+      playSingleTrack(state.tracks[startIdx].id, true);
+    }
+
+    async function playResultAudio() {
+      if (!state.resultUrl) return;
+      if (state.isPlayingResult && !audioPlayer.paused) {
+        audioPlayer.pause();
+        el.iconPlayerToggle.className = 'fa-solid fa-play text-sm';
+        return;
+      }
+      if (state.isPlayingResult && audioPlayer.paused) {
+        try {
+          await audioPlayer.play();
+          el.iconPlayerToggle.className = 'fa-solid fa-pause text-sm';
+        } catch (_) {}
+        return;
+      }
+
+      stopPlayback(false);
+      state.isPlayingResult = true;
+      audioPlayer.src = state.resultUrl;
+      audioPlayer.currentTime = 0;
+
+      el.btnPlayerToggle.disabled = false;
+      el.btnPlayerStop.disabled = false;
+      el.iconPlayerToggle.className = 'fa-solid fa-pause text-sm';
+      el.playerModeTag.textContent = 'OUTPUT';
+      el.playerModeTag.className = 'text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+      el.playerTrackTitle.textContent = state.resultFilename || '結合済み音声';
+      el.playerTimeDisplay.textContent = '00:00.0 / --:--.-';
+
+      updateSummaryAndButtons();
+      renderTrackList();
+
+      try {
+        await audioPlayer.play();
+      } catch (err) {
+        console.error('Result playback error:', err);
+        stopPlayback(true);
+      }
+    }
+
+    audioPlayer.addEventListener('timeupdate', () => {
+      if (state.isInGapPause) return;
+      const cur = audioPlayer.currentTime || 0;
+      const dur = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0
+        ? audioPlayer.duration
+        : (state.tracks.find((t) => t.id === state.playingTrackId)?.duration || 0);
+      el.playerTimeDisplay.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+    });
+
+    audioPlayer.addEventListener('pause', () => {
+      if (!state.isInGapPause) {
+        el.iconPlayerToggle.className = 'fa-solid fa-play text-sm';
+      }
+    });
+
+    audioPlayer.addEventListener('play', () => {
+      el.iconPlayerToggle.className = 'fa-solid fa-pause text-sm';
+    });
+
+    audioPlayer.addEventListener('ended', () => {
+      if (state.isPreviewQueue) {
+        const nextIdx = state.previewQueueIndex + 1;
+        if (nextIdx < state.tracks.length) {
+          const { gapSec } = getSettings();
+          if (gapSec > 0) {
+            state.isInGapPause = true;
+            state.gapRemainingSec = gapSec;
+            state.playingTrackId = null;
+            renderTrackList();
+            el.playerModeTag.textContent = 'SILENCE GAP';
+            el.playerModeTag.className = 'text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30';
+            el.playerTrackTitle.textContent = `無音待機中（次: ${state.tracks[nextIdx].name}）`;
+            el.playerTimeDisplay.textContent = `残り ${state.gapRemainingSec.toFixed(1)}s`;
+
+            const tickStart = performance.now();
+            state.gapIntervalId = setInterval(() => {
+              const elapsed = (performance.now() - tickStart) / 1000;
+              const rem = Math.max(0, gapSec - elapsed);
+              state.gapRemainingSec = rem;
+              el.playerTimeDisplay.textContent = `残り ${rem.toFixed(1)}s`;
+            }, 100);
+
+            state.gapTimerId = setTimeout(() => {
+              clearGapTimers();
+              if (state.isPreviewQueue && state.tracks[nextIdx]) {
+                playSingleTrack(state.tracks[nextIdx].id, true);
+              } else {
+                stopPlayback(true);
+              }
+            }, gapSec * 1000);
+            return;
+          }
+          playSingleTrack(state.tracks[nextIdx].id, true);
+          return;
+        }
+      }
+      stopPlayback(true);
+    });
+
+    function probeMediaDuration(objectUrl) {
+      return new Promise((resolve) => {
+        const probe = new Audio();
+        probe.preload = 'metadata';
+        const cleanup = () => {
+          probe.removeAttribute('src');
+          probe.load();
+        };
+        const timer = setTimeout(() => {
+          cleanup();
+          resolve(0);
+        }, 4000);
+
+        probe.addEventListener('loadedmetadata', () => {
+          clearTimeout(timer);
+          const dur = Number.isFinite(probe.duration) ? probe.duration : 0;
+          cleanup();
+          resolve(dur);
+        }, { once: true });
+
+        probe.addEventListener('error', () => {
+          clearTimeout(timer);
+          cleanup();
+          resolve(0);
+        }, { once: true });
+
+        probe.src = objectUrl;
       });
     }
 
-    function renderAttendanceStatus(data) {
-      const panel = document.getElementById('result-panel');
-      panel.classList.add('show');
+    async function addFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
 
-      const emp = data.employee || {};
-      const daily = data.daily || null;
-      const logs = Array.isArray(data.logs) ? data.logs : [];
-      const targetDateDisp = data.date || document.getElementById('target-date').value || '';
+      const added = [];
+      for (const file of files) {
+        const ext = getExt(file.name);
+        const isMediaMime = file.type.startsWith('audio/') || file.type.startsWith('video/');
+        if (!isMediaMime && !SUPPORTED_EXTENSIONS.has(ext)) {
+          appendLog(`[Skip] 非対応と思われるファイル形式をスキップしました: ${file.name}`);
+          continue;
+        }
 
-      currentCheckedEmpId = emp.id || currentCheckedEmpId;
-
-      document.getElementById('res-name').textContent = `${emp.name || '(氏名未設定)'} さん`;
-      document.getElementById('res-meta').textContent =
-        `ID: ${emp.id || '-'} / 部署: ${emp.dept || '未設定'} / 在籍: ${emp.status || '-'}`;
-
-      const badgeEl = document.getElementById('res-work-badge');
-      const workStatusText = daily ? (daily.workStatus || '記録あり') : '該当日の打刻なし';
-      badgeEl.textContent = workStatusText;
-      applyBadgeClass(badgeEl, workStatusText);
-
-      document.getElementById('res-clock-in').textContent = (daily && daily.clockIn) ? daily.clockIn : '--:--:--';
-      document.getElementById('res-clock-out').textContent = (daily && daily.clockOut) ? daily.clockOut : '--:--:--';
-
-      const breakVal = (daily && daily.breakMinutes !== null && daily.breakMinutes !== undefined && daily.breakMinutes !== '')
-        ? `${daily.breakMinutes} 分`
-        : '- 分';
-      document.getElementById('res-break-min').textContent = breakVal;
-      document.getElementById('res-approval').textContent = (daily && daily.approvalStatus) ? daily.approvalStatus : '-';
-
-      document.getElementById('res-logs-title').textContent = `${targetDateDisp} の打刻履歴`;
-
-      const logListEl = document.getElementById('res-logs');
-      const logFragment = document.createDocumentFragment();
-      logListEl.innerHTML = '';
-      if (logs.length === 0) {
-        const li = document.createElement('li');
-        li.className = 'log-item';
-        li.textContent = `${targetDateDisp} の打刻ログはありません。`;
-        logFragment.appendChild(li);
-      } else {
-        logs.forEach(item => {
-          const li = document.createElement('li');
-          li.className = 'log-item';
-
-          const left = document.createElement('span');
-          left.className = 'log-type';
-          left.textContent = item.stampType || '-';
-
-          const mid = document.createElement('span');
-          mid.textContent = item.deviceName || '';
-
-          const right = document.createElement('span');
-          right.className = 'log-time';
-          right.textContent = item.time || '';
-
-          li.appendChild(left);
-          li.appendChild(mid);
-          li.appendChild(right);
-          logFragment.appendChild(li);
+        const objectUrl = URL.createObjectURL(file);
+        const duration = await probeMediaDuration(objectUrl);
+        added.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+          file,
+          name: file.name,
+          ext: (ext || file.type.split('/')[1] || 'media').toUpperCase(),
+          size: file.size,
+          duration,
+          objectUrl,
         });
       }
-      logListEl.appendChild(logFragment);
 
-      setBanner(`${targetDateDisp} の勤怠状況を表示しました（${emp.name || emp.id}）。`);
-      scrollToResultPanel();
+      if (added.length > 0) {
+        state.tracks.push(...added);
+        if (!state.selectedTrackId) {
+          state.selectedTrackId = added[0].id;
+        }
+        if (state.tracks.length === added.length && el.settingFilename.value === 'combined_audio') {
+          const base = sanitizeOutputFilename(stripExt(added[0].name), CODEC_CONFIGS[getSettings().codec].ext);
+          el.settingFilename.value = stripExt(base);
+          saveSettings();
+        }
+        renderTrackList();
+        updateSummaryAndButtons();
+      }
     }
 
-    async function fetchAttendanceStatus(empId, targetDate) {
-      const cleanId = String(empId || '').trim();
-      const cleanDate = String(targetDate || document.getElementById('target-date').value || getLocalIsoDate()).trim();
+    function moveTrack(fromIndex, toIndex) {
+      if (
+        fromIndex < 0 || fromIndex >= state.tracks.length ||
+        toIndex < 0 || toIndex >= state.tracks.length ||
+        fromIndex === toIndex
+      ) return;
+      const [moved] = state.tracks.splice(fromIndex, 1);
+      state.tracks.splice(toIndex, 0, moved);
+      if (state.isPreviewQueue) {
+        stopPlayback(true);
+      }
+      renderTrackList();
+      updateSummaryAndButtons();
+    }
 
-      if (!cleanId) {
-        setBanner('従業員IDを入力またはスキャンしてください。', true);
+    function removeTrack(trackId) {
+      const idx = state.tracks.findIndex((t) => t.id === trackId);
+      if (idx < 0) return;
+      const [removed] = state.tracks.splice(idx, 1);
+      if (removed?.objectUrl) {
+        URL.revokeObjectURL(removed.objectUrl);
+      }
+      if (state.playingTrackId === trackId || state.isPreviewQueue) {
+        stopPlayback(true);
+      }
+      if (state.selectedTrackId === trackId) {
+        state.selectedTrackId = state.tracks[0]?.id || null;
+      }
+      renderTrackList();
+      updateSummaryAndButtons();
+    }
+
+    function reverseTracks() {
+      if (state.tracks.length < 2) return;
+      state.tracks.reverse();
+      if (state.isPreviewQueue) {
+        stopPlayback(true);
+      }
+      renderTrackList();
+      updateSummaryAndButtons();
+    }
+
+    function clearAllTracks() {
+      stopPlayback(true);
+      for (const t of state.tracks) {
+        if (t.objectUrl) URL.revokeObjectURL(t.objectUrl);
+      }
+      state.tracks = [];
+      state.selectedTrackId = null;
+      renderTrackList();
+      updateSummaryAndButtons();
+    }
+
+    function renderTrackList() {
+      if (state.tracks.length === 0) {
+        el.emptyState.classList.remove('hidden');
+        el.trackList.classList.add('hidden');
+        el.trackList.innerHTML = '';
         return;
       }
-      if (isQuerying) return;
-      isQuerying = true;
-      setBanner(`${cleanDate} / 従業員ID「${cleanId}」の勤怠状況を確認しています...`);
 
-      try {
-        const response = await fetch(GAS_WEBAPP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'getEmployeeAttendanceStatus',
-            empId: cleanId,
-            date: cleanDate
-          })
+      el.emptyState.classList.add('hidden');
+      el.trackList.classList.remove('hidden');
+
+      el.trackList.innerHTML = state.tracks.map((track, idx) => {
+        const isPlaying = state.playingTrackId === track.id;
+        const isSelected = state.selectedTrackId === track.id;
+        return `
+          <li draggable="${!state.isProcessing}" data-track-id="${escapeHtml(track.id)}" data-index="${idx}"
+            class="track-item group flex items-center gap-3 px-4 py-3 transition ${
+              isPlaying
+                ? 'bg-indigo-950/35'
+                : isSelected
+                  ? 'bg-zinc-900/70'
+                  : 'hover:bg-studio-cardHover/60'
+            }">
+            <div class="drag-handle cursor-grab active:cursor-grabbing text-zinc-500 hover:text-zinc-300 px-1 select-none" title="ドラッグして並べ替え">
+              <i class="fa-solid fa-grip-vertical text-xs"></i>
+            </div>
+
+            <span class="w-6 text-center text-xs font-mono ${isPlaying ? 'text-indigo-400 font-bold' : 'text-zinc-500'}">
+              ${idx + 1}
+            </span>
+
+            <button type="button" data-action="play" data-id="${escapeHtml(track.id)}"
+              class="w-8 h-8 rounded-lg ${
+                isPlaying
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70'
+              } flex items-center justify-center shrink-0 transition cursor-pointer"
+              title="${isPlaying ? '一時停止' : 'このトラックを試聴'}">
+              <i class="fa-solid ${isPlaying && !audioPlayer.paused ? 'fa-pause' : 'fa-play'} text-[11px]"></i>
+            </button>
+
+            <div class="min-w-0 flex-1">
+              <p class="text-xs sm:text-sm font-medium ${isPlaying ? 'text-indigo-200' : 'text-zinc-100'} truncate">
+                ${escapeHtml(track.name)}
+              </p>
+              <div class="flex items-center gap-2 text-[11px] font-mono text-zinc-400 mt-0.5">
+                <span class="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 text-[10px]">${escapeHtml(track.ext)}</span>
+                <span>${formatBytes(track.size)}</span>
+                <span>•</span>
+                <span>${formatTime(track.duration)}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-action="up" data-id="${escapeHtml(track.id)}" ${idx === 0 || state.isProcessing ? 'disabled' : ''}
+                class="w-7 h-7 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-30 disabled:pointer-events-none text-zinc-300 flex items-center justify-center text-xs transition cursor-pointer"
+                title="上へ移動">
+                <i class="fa-solid fa-chevron-up"></i>
+              </button>
+              <button type="button" data-action="down" data-id="${escapeHtml(track.id)}" ${idx === state.tracks.length - 1 || state.isProcessing ? 'disabled' : ''}
+                class="w-7 h-7 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-30 disabled:pointer-events-none text-zinc-300 flex items-center justify-center text-xs transition cursor-pointer"
+                title="下へ移動">
+                <i class="fa-solid fa-chevron-down"></i>
+              </button>
+              <button type="button" data-action="remove" data-id="${escapeHtml(track.id)}" ${state.isProcessing ? 'disabled' : ''}
+                class="w-7 h-7 rounded-lg bg-zinc-800/80 hover:bg-rose-950 hover:text-rose-300 disabled:opacity-30 disabled:pointer-events-none text-zinc-400 flex items-center justify-center text-xs transition cursor-pointer"
+                title="削除">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </li>
+        `;
+      }).join('');
+
+      el.trackList.querySelectorAll('.track-item').forEach((item) => {
+        item.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          state.selectedTrackId = item.dataset.trackId;
+          renderTrackList();
         });
 
-        if (!response.ok) {
-          throw new Error(`HTTPステータス ${response.status}`);
-        }
-
-        const rawText = await response.text();
-        let json;
-        try {
-          json = JSON.parse(rawText);
-        } catch (e) {
-          throw new Error(`JSON解析失敗: ${rawText.slice(0, 180)}`);
-        }
-
-        if (!json || json.success === false) {
-          throw new Error((json && json.message) || '勤怠状況の取得に失敗しました。');
-        }
-
-        renderAttendanceStatus(json);
-      } catch (err) {
-        setBanner(`照会エラー: ${formatErr(err)}`, true);
-      } finally {
-        isQuerying = false;
-      }
-    }
-
-    function lookupByInput() {
-      const val = document.getElementById('manual-emp-id').value;
-      const dt = document.getElementById('target-date').value;
-      fetchAttendanceStatus(val, dt);
-    }
-
-    function onScanSuccess(decodedText) {
-      const text = String(decodedText || '').trim();
-      if (!text || isQuerying || isSwitchingCamera) return;
-
-      const now = Date.now();
-      if (text === lastScannedId && (now - lastScannedAt) < 2500) {
-        return;
-      }
-      lastScannedId = text;
-      lastScannedAt = now;
-
-      playBeep();
-      document.getElementById('manual-emp-id').value = text;
-      fetchAttendanceStatus(text, document.getElementById('target-date').value);
-    }
-
-    async function startScanner() {
-      try {
-        const ready = await waitForHtml5Qrcode(5000);
-        if (!ready || typeof Html5Qrcode === 'undefined') {
-          isCameraActive = false;
-          updateCameraButtonUI();
-          setBanner('QRライブラリ（Html5Qrcode）の読み込みに失敗しました。手入力でも照会できます。', true);
-          return;
-        }
-
-        if (!html5QrCode) {
-          html5QrCode = new Html5Qrcode('reader');
-        }
-
-        const config = {
-          fps: 10,
-          qrbox: { width: 220, height: 220 },
-          aspectRatio: 1.0
-        };
-
-        try {
-          await html5QrCode.start({ facingMode: facingMode }, config, onScanSuccess);
-          currentCameraId = null;
-          isCameraActive = true;
-          updateCameraButtonUI();
-          return;
-        } catch (facingErr) {
-          const cameras = await Html5Qrcode.getCameras();
-          if (!cameras || cameras.length === 0) throw facingErr;
-
-          const ordered = [
-            ...cameras.filter(c => c.id !== currentCameraId),
-            ...cameras.filter(c => c.id === currentCameraId)
-          ];
-
-          let lastErr = facingErr;
-          for (const cam of ordered) {
-            try {
-              await html5QrCode.start(cam.id, config, onScanSuccess);
-              currentCameraId = cam.id;
-              isCameraActive = true;
-              updateCameraButtonUI();
-              return;
-            } catch (camErr) {
-              lastErr = camErr;
-            }
+        item.addEventListener('dragstart', (e) => {
+          state.draggedIndex = Number(item.dataset.index);
+          item.classList.add('track-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(state.draggedIndex));
           }
-          throw lastErr;
+        });
+
+        item.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          item.classList.add('track-drag-target');
+        });
+
+        item.addEventListener('dragleave', () => {
+          item.classList.remove('track-drag-target');
+        });
+
+        item.addEventListener('drop', (e) => {
+          e.preventDefault();
+          item.classList.remove('track-drag-target');
+          const targetIndex = Number(item.dataset.index);
+          const fromIndex = state.draggedIndex !== null ? state.draggedIndex : Number(e.dataTransfer?.getData('text/plain'));
+          state.draggedIndex = null;
+          moveTrack(fromIndex, targetIndex);
+        });
+
+        item.addEventListener('dragend', () => {
+          state.draggedIndex = null;
+          el.trackList.querySelectorAll('.track-item').forEach((row) => {
+            row.classList.remove('track-dragging', 'track-drag-target');
+          });
+        });
+      });
+
+      el.trackList.querySelectorAll('button[data-action]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.id;
+          const action = btn.dataset.action;
+          const idx = state.tracks.findIndex((t) => t.id === id);
+          if (action === 'play') {
+            if (state.playingTrackId === id && !audioPlayer.paused) {
+              audioPlayer.pause();
+            } else if (state.playingTrackId === id && audioPlayer.paused) {
+              audioPlayer.play().catch(() => {});
+            } else {
+              playSingleTrack(id, false);
+            }
+          } else if (action === 'up' && idx > 0) {
+            moveTrack(idx, idx - 1);
+          } else if (action === 'down' && idx < state.tracks.length - 1) {
+            moveTrack(idx, idx + 1);
+          } else if (action === 'remove') {
+            removeTrack(id);
+          }
+        });
+      });
+    }
+
+    async function loadAssetAsBlobUrl(localUrl, remoteUrl, mimeType, transformFn = null) {
+      const candidates = [];
+      if (window.location.protocol !== 'file:') {
+        candidates.push(localUrl);
+      }
+      candidates.push(remoteUrl);
+
+      let lastErr = null;
+      for (const url of candidates) {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status} (${url})`);
+          let textOrBuf;
+          if (transformFn) {
+            let code = await resp.text();
+            code = transformFn(code);
+            textOrBuf = code;
+          } else if (mimeType === 'application/wasm' || mimeType === 'application/octet-stream') {
+            textOrBuf = await resp.arrayBuffer();
+          } else {
+            textOrBuf = await resp.text();
+          }
+          const blob = new Blob([textOrBuf], { type: mimeType });
+          return URL.createObjectURL(blob);
+        } catch (err) {
+          lastErr = err;
         }
+      }
+      throw lastErr || new Error(`Failed to load asset: ${remoteUrl}`);
+    }
+
+    async function ensureFFmpegLoaded() {
+      if (state.ffmpegLoaded && state.ffmpeg) {
+        return state.ffmpeg;
+      }
+
+      setFFmpegBadge('loading', 'FFmpeg 読込中...');
+      el.progressPanel.classList.remove('hidden');
+      el.logPanel.classList.remove('hidden');
+      el.progressStatusText.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>FFmpeg WebAssembly コアを読み込み中...</span>';
+      el.progressPercentText.textContent = '5%';
+      el.progressBarFill.style.width = '5%';
+      appendLog('Initializing @ffmpeg/ffmpeg (ESM)...');
+
+      try {
+        const ffmpegModUrl = await loadAssetAsBlobUrl(
+          './core/index.js',
+          `${FFMPEG_ESM_BASE}index.js`,
+          'text/javascript',
+          (code) => code.replace(/from\s+["']\.\/([^"']+)["']/g, `from "${FFMPEG_ESM_BASE}$1"`)
+        );
+        const { FFmpeg } = await import(ffmpegModUrl);
+        const ffmpeg = new FFmpeg();
+
+        ffmpeg.on('log', ({ message }) => {
+          appendLog(message);
+        });
+
+        ffmpeg.on('progress', ({ progress }) => {
+          if (!state.isProcessing) return;
+          const pct = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
+          el.progressPercentText.textContent = `${pct}%`;
+          el.progressBarFill.style.width = `${pct}%`;
+        });
+
+        const coreURL = await loadAssetAsBlobUrl(
+          './core/ffmpeg-core.js',
+          `${FFMPEG_CORE_ESM_BASE}ffmpeg-core.js`,
+          'text/javascript'
+        );
+        const wasmURL = await loadAssetAsBlobUrl(
+          './core/ffmpeg-core.wasm',
+          `${FFMPEG_CORE_ESM_BASE}ffmpeg-core.wasm`,
+          'application/wasm'
+        );
+        const classWorkerURL = await loadAssetAsBlobUrl(
+          './core/worker.js',
+          `${FFMPEG_ESM_BASE}worker.js`,
+          'text/javascript',
+          (code) => code.replace(/from\s+["']\.\/([^"']+)["']/g, `from "${FFMPEG_ESM_BASE}$1"`)
+        );
+
+        await ffmpeg.load({
+          coreURL,
+          wasmURL,
+          classWorkerURL,
+        });
+
+        state.ffmpeg = ffmpeg;
+        state.ffmpegLoaded = true;
+        setFFmpegBadge('ready', 'FFmpeg Ready');
+        appendLog('FFmpeg WebAssembly initialized successfully.');
+        return ffmpeg;
       } catch (err) {
-        isCameraActive = false;
-        updateCameraButtonUI();
-        setBanner(`カメラ起動エラー: ${formatErr(err)}`, true);
+        setFFmpegBadge('error', 'FFmpeg 読込失敗');
+        appendLog(`[ERROR] FFmpeg initialization failed: ${err?.message || err}`);
+        throw err;
       }
     }
 
-    async function toggleCamera() {
-      if (isQuerying || isSwitchingCamera) return;
-      isSwitchingCamera = true;
-      if (isCameraActive) {
-        try {
-          if (html5QrCode && html5QrCode.isScanning) await html5QrCode.stop();
-        } catch (e) {}
-        try {
-          if (html5QrCode) await html5QrCode.clear();
-        } catch (e) {}
-        isCameraActive = false;
-        updateCameraButtonUI();
-      } else {
-        await startScanner();
+    async function readFileAsUint8Array(file) {
+      const buf = await file.arrayBuffer();
+      return new Uint8Array(buf);
+    }
+
+    function buildFilterGraph(trackCount, sampleRate, channels, gapSec) {
+      const layout = channels === 1 ? 'mono' : 'stereo';
+      const parts = [];
+      const concatInputs = [];
+
+      for (let i = 0; i < trackCount; i++) {
+        const label = `a${i}`;
+        parts.push(
+          `[${i}:a]aformat=sample_fmts=fltp|s16:sample_rates=${sampleRate}:channel_layouts=${layout},aresample=async=1:first_pts=0[${label}]`
+        );
+        concatInputs.push(`[${label}]`);
+
+        if (gapSec > 0 && i < trackCount - 1) {
+          const gapLabel = `gap${i}`;
+          parts.push(
+            `anullsrc=r=${sampleRate}:cl=${layout},atrim=duration=${gapSec.toFixed(3)},asetpts=PTS-STARTPTS[${gapLabel}]`
+          );
+          concatInputs.push(`[${gapLabel}]`);
+        }
       }
-      isSwitchingCamera = false;
+
+      const totalSegments = concatInputs.length;
+      parts.push(`${concatInputs.join('')}concat=n=${totalSegments}:v=0:a=1[outa]`);
+      return parts.join(';');
     }
 
-    async function switchCamera() {
-      if (!html5QrCode || isQuerying || isSwitchingCamera) return;
-      isSwitchingCamera = true;
+    async function mergeTracks() {
+      if (state.tracks.length === 0 || state.isProcessing) return;
+
+      stopPlayback(true);
+      state.isProcessing = true;
+      clearLog();
+      el.resultPanel.classList.add('hidden');
+      el.progressPanel.classList.remove('hidden');
+      el.logPanel.classList.remove('hidden');
+      updateSummaryAndButtons();
+
+      const settings = getSettings();
+      const cfg = CODEC_CONFIGS[settings.codec];
+      const outputFilename = sanitizeOutputFilename(settings.filename, cfg.ext);
+
+      const writtenInputNames = [];
       try {
-        if (html5QrCode.isScanning) await html5QrCode.stop();
-      } catch (e) {}
-      try {
-        await html5QrCode.clear();
-      } catch (e) {}
-      facingMode = (facingMode === 'environment') ? 'user' : 'environment';
-      await new Promise(r => setTimeout(r, 200));
-      await startScanner();
-      isSwitchingCamera = false;
+        const ffmpeg = await ensureFFmpegLoaded();
+
+        el.progressStatusText.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>入力ファイルを仮想ファイルシステムへ展開中...</span>';
+        el.progressPercentText.textContent = '10%';
+        el.progressBarFill.style.width = '10%';
+
+        const args = [];
+        for (let i = 0; i < state.tracks.length; i++) {
+          const track = state.tracks[i];
+          const srcExt = getExt(track.name) || 'bin';
+          const inName = `input_${i}.${srcExt}`;
+          const bytes = await readFileAsUint8Array(track.file);
+          await ffmpeg.writeFile(inName, bytes);
+          writtenInputNames.push(inName);
+          args.push('-i', inName);
+        }
+
+        const filterComplex = buildFilterGraph(
+          state.tracks.length,
+          settings.sampleRate,
+          settings.channels,
+          settings.gapSec
+        );
+
+        args.push(
+          '-filter_complex', filterComplex,
+          '-map', '[outa]',
+          '-ar', String(settings.sampleRate),
+          '-ac', String(settings.channels),
+          '-c:a', cfg.ffmpegCodec,
+          ...cfg.extraArgs(settings.bitrate),
+          '-y',
+          outputFilename
+        );
+
+        appendLog(`$ ffmpeg ${args.join(' ')}`);
+        el.progressStatusText.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>${cfg.label} で結合・エンコード中...</span>`;
+
+        const exitCode = await ffmpeg.exec(args);
+        if (exitCode !== 0) {
+          throw new Error(`FFmpeg exited with code ${exitCode}`);
+        }
+
+        const outData = await ffmpeg.readFile(outputFilename);
+        const outBytes = outData instanceof Uint8Array ? outData : new Uint8Array(outData);
+        if (!outBytes || outBytes.byteLength === 0) {
+          throw new Error('出力ファイルが空です。入力ファイルに音声ストリームが含まれているか確認してください。');
+        }
+
+        if (state.resultUrl) {
+          URL.revokeObjectURL(state.resultUrl);
+        }
+
+        const blob = new Blob([outBytes], { type: cfg.mime });
+        const resultUrl = URL.createObjectURL(blob);
+        state.resultUrl = resultUrl;
+        state.resultFilename = outputFilename;
+
+        el.progressPercentText.textContent = '100%';
+        el.progressBarFill.style.width = '100%';
+        el.progressStatusText.innerHTML = '<i class="fa-solid fa-check text-emerald-400"></i><span class="text-emerald-300">完了</span>';
+
+        el.resultMeta.textContent = `${outputFilename} • ${formatBytes(blob.size)} • ${settings.sampleRate}Hz / ${settings.channels === 1 ? 'Mono' : 'Stereo'}`;
+        el.btnDownloadResult.href = resultUrl;
+        el.btnDownloadResult.download = outputFilename;
+        el.resultPanel.classList.remove('hidden');
+        el.logPanel.classList.remove('hidden');
+
+        for (const name of writtenInputNames) {
+          try { await ffmpeg.deleteFile(name); } catch (_) {}
+        }
+        try { await ffmpeg.deleteFile(outputFilename); } catch (_) {}
+      } catch (err) {
+        console.error('Merge failed:', err);
+        el.progressStatusText.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-400"></i><span class="text-rose-300">結合に失敗しました</span>';
+        appendLog(`[ERROR] ${err?.message || err}`);
+        el.logPanel.classList.remove('hidden');
+        alert(`結合に失敗しました: ${err?.message || err}`);
+      } finally {
+        state.isProcessing = false;
+        updateSummaryAndButtons();
+        renderTrackList();
+      }
     }
 
-    window.addEventListener('load', startScanner);
+    // イベントリスナー登録
+    el.dropZone.addEventListener('click', () => el.fileInput.click());
+    el.dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        el.fileInput.click();
+      }
+    });
+    el.btnAddMore.addEventListener('click', () => el.fileInput.click());
+
+    el.fileInput.addEventListener('change', async (e) => {
+      await addFiles(e.target.files);
+      el.fileInput.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach((evName) => {
+      el.dropZone.addEventListener(evName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.dropZone.classList.add('drag-over');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evName) => {
+      el.dropZone.addEventListener(evName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.dropZone.classList.remove('drag-over');
+      });
+    });
+
+    el.dropZone.addEventListener('drop', async (e) => {
+      const files = e.dataTransfer?.files;
+      if (files && files.length > 0) {
+        await addFiles(files);
+      }
+    });
+
+    el.btnPreviewQueue.addEventListener('click', startQueuePreview);
+    el.btnReverseOrder.addEventListener('click', reverseTracks);
+    el.btnClearAll.addEventListener('click', clearAllTracks);
+
+    el.settingCodec.addEventListener('change', () => {
+      syncCodecUI();
+      saveSettings();
+    });
+
+    el.settingBitrate.addEventListener('change', () => {
+      syncCodecUI();
+      saveSettings();
+    });
+
+    el.settingSamplerate.addEventListener('change', saveSettings);
+    el.settingChannels.addEventListener('change', saveSettings);
+
+    el.settingGap.addEventListener('input', () => {
+      el.settingGapNumber.value = el.settingGap.value;
+      syncCodecUI();
+      saveSettings();
+    });
+
+    el.settingGapNumber.addEventListener('input', () => {
+      const val = parseFloat(el.settingGapNumber.value);
+      if (Number.isFinite(val) && val >= 0) {
+        el.settingGap.value = String(Math.min(10, val));
+      }
+      syncCodecUI();
+      saveSettings();
+    });
+
+    el.settingFilename.addEventListener('input', saveSettings);
+
+    el.btnResetSettings.addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      el.settingCodec.value = 'mp3';
+      el.settingBitrate.value = '192k';
+      el.settingSamplerate.value = '44100';
+      el.settingChannels.value = '2';
+      el.settingGap.value = '0';
+      el.settingGapNumber.value = '0';
+      el.settingFilename.value = 'combined_audio';
+      syncCodecUI();
+    });
+
+    el.btnMerge.addEventListener('click', mergeTracks);
+
+    el.btnPlayResult.addEventListener('click', playResultAudio);
+
+    el.btnPlayerToggle.addEventListener('click', async () => {
+      if (state.isPlayingResult) {
+        await playResultAudio();
+        return;
+      }
+      if (state.playingTrackId) {
+        if (audioPlayer.paused) {
+          try { await audioPlayer.play(); } catch (_) {}
+        } else {
+          audioPlayer.pause();
+        }
+        return;
+      }
+      if (state.tracks.length > 0) {
+        const targetId = state.selectedTrackId || state.tracks[0].id;
+        await playSingleTrack(targetId, false);
+      } else if (state.resultUrl) {
+        await playResultAudio();
+      }
+    });
+
+    el.btnPlayerStop.addEventListener('click', () => stopPlayback(true));
+
+    el.playerVolume.addEventListener('input', () => {
+      audioPlayer.volume = parseFloat(el.playerVolume.value);
+    });
+
+    el.btnToggleGuide.addEventListener('click', () => {
+      el.localGuidePanel.classList.toggle('hidden');
+    });
+    el.btnCloseGuide.addEventListener('click', () => {
+      el.localGuidePanel.classList.add('hidden');
+    });
+
+    window.addEventListener('beforeunload', () => {
+      for (const t of state.tracks) {
+        if (t.objectUrl) URL.revokeObjectURL(t.objectUrl);
+      }
+      if (state.resultUrl) URL.revokeObjectURL(state.resultUrl);
+    });
+
+    // 初期化
+    loadSettings();
+    syncCodecUI();
+    renderTrackList();
+    updateSummaryAndButtons();
   </script>
 </body>
 </html>
